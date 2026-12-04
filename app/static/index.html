@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>离线均线回放</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #fff; --line: #d9dde3; --text: #1f2933;
+    --muted: #6b7280; --blue: #1d4ed8; --red: #b91c1c; --green: #15803d;
+    --amber-bg: #fff7ed; --amber-line: #fdba74; --soft: #eef2ff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+         background: var(--bg); color: var(--text); font-size: 14px; }
+  header { background: #111827; color: #fff; padding: 14px 24px; }
+  header h1 { margin: 0; font-size: 18px; }
+  header p { margin: 4px 0 0; color: #9ca3af; font-size: 12px; }
+  main { max-width: 1180px; margin: 18px auto; padding: 0 16px; display: grid; gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .card h2 { margin: 0 0 12px; font-size: 15px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  button { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 8px 14px;
+           cursor: pointer; font-size: 13px; }
+  button:hover { border-color: var(--blue); color: var(--blue); }
+  button.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+  button.primary:hover { color: #fff; opacity: .92; }
+  button.danger:hover { border-color: var(--red); color: var(--red); }
+  input[type=number] { width: 90px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+  input[type=file] { font-size: 12px; }
+  table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+  th, td { border: 1px solid var(--line); padding: 6px 8px; text-align: center; white-space: nowrap; }
+  th { background: #f3f4f6; position: sticky; top: 0; }
+  td.left, th.left { text-align: left; }
+  .pos1 { color: var(--green); font-weight: 600; }
+  .pos0 { color: var(--muted); }
+  tr.diverge { background: var(--amber-bg); }
+  tr.diverge td { border-color: var(--amber-line); }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px;
+          background: var(--soft); color: var(--blue); margin: 2px; }
+  .pill.batch { background: #ecfdf5; color: var(--green); }
+  .muted { color: var(--muted); font-size: 12px; }
+  .error { background: #fef2f2; border: 1px solid #fca5a5; color: var(--red); padding: 10px 12px;
+           border-radius: 8px; margin-top: 10px; white-space: pre-wrap; }
+  .ok { color: var(--green); }
+  details { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: #fafafa; }
+  details + details { margin-top: 8px; }
+  summary { cursor: pointer; font-weight: 600; }
+  .kv { display: grid; grid-template-columns: 160px 1fr; gap: 4px 12px; margin-top: 8px; font-size: 12.5px; }
+  .kv .k { color: var(--muted); }
+  .table-wrap { max-height: 520px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+  .badge-flat { color: var(--muted); } .badge-hold { color: var(--green); font-weight: 600; }
+  .rule-carry { color: #b45309; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>离线均线回放 · 16:30 截时价 vs 最终修订价</h1>
+  <p>收盘 &gt; 前 N 个交易日均价则持有（1），否则空仓（0）；缺价沿用上日仓位，初始空仓。所有时间同一时区。</p>
+</header>
+<main>
+  <section class="card">
+    <h2>1. 数据导入</h2>
+    <div class="row">
+      <button class="primary" id="btn-sample">载入内置合成样例</button>
+      <input type="file" id="file-input" accept=".csv,text/csv" multiple>
+      <button id="btn-upload">导入所选 CSV（可多选分批）</button>
+      <button class="danger" id="btn-reset">清空全部数据</button>
+      <span class="muted" id="data-meta"></span>
+    </div>
+    <p class="muted">CSV 表头：<code>trade_date,publish_time,price</code>；价格为整数，发布时间需带同一时区偏移，如 <code>2026-01-05T16:00:00+08:00</code>。</p>
+    <div id="import-msg"></div>
+    <div style="margin-top:10px" class="table-wrap">
+      <table id="batch-table"><thead><tr>
+        <th>批次</th><th>来源文件</th><th>标的</th><th>时区</th><th>记录数</th><th>导入时间 (UTC)</th>
+      </tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>2. 发起回放</h2>
+    <div class="row">
+      <label>N = <input type="number" id="n-input" value="3" min="1" step="1"></label>
+      <button class="primary" id="btn-replay">发起回放</button>
+      <button id="btn-last">查看上次结果</button>
+      <span class="muted" id="replay-meta"></span>
+    </div>
+    <div id="replay-msg"></div>
+  </section>
+
+  <section class="card" id="result-card" hidden>
+    <h2>3. 回放结果</h2>
+    <div id="result-batches" class="muted" style="margin-bottom:10px"></div>
+    <div id="divergence"></div>
+    <div style="margin-top:14px" class="table-wrap">
+      <table id="day-table"><thead><tr>
+        <th rowspan="2">交易日</th>
+        <th colspan="4">截时侧（截至当日 16:30 已发布最新价）</th>
+        <th colspan="4">修订侧（最终修订价）</th>
+      </tr><tr>
+        <th>仓位</th><th>采用价 / 发布时间</th><th>前N均价</th><th>判定</th>
+        <th>仓位</th><th>采用价 / 发布时间</th><th>前N均价</th><th>判定</th>
+      </tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g,
+  (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+async function api(path, options) {
+  const resp = await fetch(path, options);
+  let body = null;
+  try { body = await resp.json(); } catch (e) { /* non-json */ }
+  if (!resp.ok) {
+    const detail = body && body.detail ? body.detail : ("HTTP " + resp.status);
+    throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+  }
+  return body;
+}
+
+function showMsg(el, text, ok) {
+  if (!text) { el.innerHTML = ""; return; }
+  el.innerHTML = `<div class="${ok ? "ok" : "error"}">${esc(text)}</div>`;
+}
+
+async function refreshBatches() {
+  const batches = await api("/api/batches");
+  const tbody = $("batch-table").querySelector("tbody");
+  tbody.innerHTML = batches.length ? "" :
+    `<tr><td colspan="6" class="muted">暂无批次</td></tr>`;
+  for (const b of batches) {
+    tbody.insertAdjacentHTML("beforeend", `<tr>
+      <td><span class="pill batch">#${b.id}</span></td>
+      <td class="left">${esc(b.filename)}</td><td>${esc(b.symbol)}</td>
+      <td>${esc(b.timezone)}</td><td>${b.record_count}</td><td>${esc(b.imported_at)}</td></tr>`);
+  }
+  $("data-meta").textContent = batches.length
+    ? `当前标的：${batches[0].symbol}，时区 ${batches[0].timezone}，共 ${batches.length} 个批次`
+    : "尚未导入任何数据";
+  return batches;
+}
+
+$("btn-sample").onclick = async () => {
+  try {
+    await api("/api/sample", { method: "POST" });
+    showMsg($("import-msg"), "内置样例已载入（含 2 个批次：准时报价 + 迟到修订）", true);
+    await refreshBatches();
+  } catch (e) { showMsg($("import-msg"), e.message, false); }
+};
+
+$("btn-upload").onclick = async () => {
+  const files = Array.from($("file-input").files);
+  if (!files.length) { showMsg($("import-msg"), "请先选择一个或多个 CSV 文件", false); return; }
+  const results = [];
+  for (const f of files) {
+    const fd = new FormData();
+    fd.append("file", f);
+    try {
+      const b = await api("/api/batches", { method: "POST", body: fd });
+      results.push(`✓ ${f.name} → 批次 #${b.id}（${b.record_count} 条）`);
+    } catch (e) { results.push(`✗ ${f.name}：${e.message}`); }
+  }
+  showMsg($("import-msg"), results.join("\n"), results.every((r) => r.startsWith("✓")));
+  await refreshBatches();
+};
+
+$("btn-reset").onclick = async () => {
+  await api("/api/state", { method: "DELETE" });
+  showMsg($("import-msg"), "已清空全部批次与报价（上次回放结果保留在服务端内存中）", true);
+  await refreshBatches();
+};
+
+function posCell(p) {
+  return p === 1
+    ? `<span class="badge-hold">持有 1</span>`
+    : `<span class="badge-flat">空仓 0</span>`;
+}
+function priceCell(price, time) {
+  if (price === null || price === undefined) return `<span class="muted">缺价</span>`;
+  return `<strong>${price}</strong><br><span class="muted">${esc(time || "")}</span>`;
+}
+function ruleCell(rule, missing) {
+  if (rule === "carry")
+    return `<span class="rule-carry">沿用上日仓位</span>${missing.length ? `<br><span class="muted">缺价: ${missing.map(esc).join(", ")}</span>` : ""}`;
+  return "信号";
+}
+
+function renderDivergence(d) {
+  if (!d) return `<p class="ok">两侧仓位在全部交易日均一致，未出现分歧。</p>`;
+  const side = (title, q, miss, win) => `
+    <details open>
+      <summary>${esc(title)}（当日仓位 ${d[title === "截时侧" ? "cutoff_position" : "revised_position"]}）</summary>
+      <div class="kv">
+        <div class="k">采用报价</div><div>${q.price === null ? "缺价" : q.price + "（整数收盘价）"}</div>
+        <div class="k">发布时间</div><div>${esc(q.publish_time ?? "—")}</div>
+        <div class="k">来源批次</div><div>${q.source_batch_id === null ? "—" : "#" + q.source_batch_id}</div>
+        <div class="k">缺价日期</div><div>${miss.length ? miss.map(esc).join("，") : "无"}</div>
+        <div class="k">前 N 日窗口报价</div>
+        <div>${win.map((w) => `${esc(w.trade_date)}: ${w.price === null ? "缺价" : w.price + " (#" + w.source_batch_id + ")"}`).join("；") || "—"}</div>
+      </div>
+    </details>`;
+  return `
+    <details open>
+      <summary>首处分歧：${esc(d.trade_date)}
+        （截时侧 ${d.cutoff_position === 1 ? "持有" : "空仓"} /
+         修订侧 ${d.revised_position === 1 ? "持有" : "空仓"}）</summary>
+      <div class="grid2" style="margin-top:10px">
+        ${side("截时侧", d.cutoff_quote, d.cutoff_missing_dates, d.cutoff_window)}
+        ${side("修订侧", d.revised_quote, d.revised_missing_dates, d.revised_window)}
+      </div>
+    </details>`;
+}
+
+function renderResult(r) {
+  $("result-card").hidden = false;
+  $("result-batches").innerHTML =
+    `标的 <strong>${esc(r.symbol)}</strong> · 时区 ${esc(r.timezone)} · N=${r.n} · ` +
+    `按发起回放时已导入的 ${r.batch_ids.length} 个批次计算（批次：` +
+    r.batches.map((b) => `<span class="pill">#${b.id} ${esc(b.filename)}（${b.record_count}条）</span>`).join("") +
+    `，共 ${r.total_records} 条报价）· 计算时间 ${esc(r.computed_at)}`;
+  $("divergence").innerHTML = renderDivergence(r.first_divergence);
+  const tbody = $("day-table").querySelector("tbody");
+  tbody.innerHTML = "";
+  for (const row of r.rows) {
+    const diverge = row.cutoff_position !== row.revised_position;
+    tbody.insertAdjacentHTML("beforeend", `<tr class="${diverge ? "diverge" : ""}">
+      <td>${esc(row.trade_date)}${diverge ? ' <span class="pill">分歧</span>' : ""}</td>
+      <td>${posCell(row.cutoff_position)}</td>
+      <td>${priceCell(row.cutoff_price, row.cutoff_publish_time)}</td>
+      <td>${row.cutoff_mean === null ? "—" : row.cutoff_mean.toFixed(3)}</td>
+      <td>${ruleCell(row.cutoff_rule, row.cutoff_missing_dates)}</td>
+      <td>${posCell(row.revised_position)}</td>
+      <td>${priceCell(row.revised_price, row.revised_publish_time)}</td>
+      <td>${row.revised_mean === null ? "—" : row.revised_mean.toFixed(3)}</td>
+      <td>${ruleCell(row.revised_rule, row.revised_missing_dates)}</td>
+    </tr>`);
+  }
+}
+
+$("btn-replay").onclick = async () => {
+  const n = Number($("n-input").value);
+  if (!Number.isInteger(n) || n <= 0) {
+    showMsg($("replay-msg"), "N 必须为正整数", false); return;
+  }
+  try {
+    const r = await api("/api/replay?n=" + n, { method: "POST" });
+    showMsg($("replay-msg"),
+      `回放成功：${r.rows.length} 个交易日，${r.first_divergence ? "首处分歧 " + r.first_divergence.trade_date : "两侧无分歧"}`, true);
+    $("replay-meta").textContent = `本次使用批次 #${r.batch_ids.join(", #")}`;
+    renderResult(r);
+  } catch (e) { showMsg($("replay-msg"), "回放失败，页面与服务端均保留上次结果：\n" + e.message, false); }
+};
+
+$("btn-last").onclick = async () => {
+  try {
+    const r = await api("/api/replay/last");
+    if (!r) { showMsg($("replay-msg"), "尚无历史回放结果", false); return; }
+    showMsg($("replay-msg"),
+      `已加载上次结果（N=${r.n}，批次 #${r.batch_ids.join(", #")}，计算于 ${r.computed_at}）`, true);
+    renderResult(r);
+  } catch (e) { showMsg($("replay-msg"), e.message, false); }
+};
+
+refreshBatches().catch((e) => showMsg($("import-msg"), e.message, false));
+</script>
+</body>
+</html>
