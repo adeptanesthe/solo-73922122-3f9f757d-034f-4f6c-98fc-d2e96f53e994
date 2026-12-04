@@ -3,19 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>离线均线回放</title>
+<title>离线均线回放 · 借券结费演练</title>
 <style>
   :root {
     --bg: #f5f6f8; --card: #fff; --line: #d9dde3; --text: #1f2933;
     --muted: #6b7280; --blue: #1d4ed8; --red: #b91c1c; --green: #15803d;
-    --amber-bg: #fff7ed; --amber-line: #fdba74; --soft: #eef2ff;
+    --amber-bg: #fff7ed; --amber-line: #fdba74; --amber-text: #b45309;
+    --soft: #eef2ff;
   }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
          background: var(--bg); color: var(--text); font-size: 14px; }
-  header { background: #111827; color: #fff; padding: 14px 24px; }
+  header { background: #111827; color: #fff; padding: 14px 24px 0; }
   header h1 { margin: 0; font-size: 18px; }
   header p { margin: 4px 0 0; color: #9ca3af; font-size: 12px; }
+  .tabs { display: flex; gap: 4px; margin-top: 12px; }
+  .tab-btn { border: none; background: transparent; color: #9ca3af; padding: 10px 18px;
+            font-size: 14px; cursor: pointer; border-bottom: 3px solid transparent;
+            border-radius: 8px 8px 0 0; }
+  .tab-btn:hover { color: #fff; background: rgba(255,255,255,.06); }
+  .tab-btn.active { color: #fff; border-bottom-color: #60a5fa; background: rgba(255,255,255,.08); font-weight: 600; }
   main { max-width: 1180px; margin: 18px auto; padding: 0 16px; display: grid; gap: 16px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
   .card h2 { margin: 0 0 12px; font-size: 15px; }
@@ -26,7 +33,11 @@
   button.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
   button.primary:hover { color: #fff; opacity: .92; }
   button.danger:hover { border-color: var(--red); color: var(--red); }
-  input[type=number] { width: 90px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+  button.small { padding: 4px 10px; font-size: 12px; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  input[type=number], input[type=date], select { padding: 8px; border: 1px solid var(--line);
+           border-radius: 8px; font-size: 13px; background: #fff; color: var(--text); }
+  input[type=number] { width: 100px; }
   input[type=file] { font-size: 12px; }
   table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
   th, td { border: 1px solid var(--line); padding: 6px 8px; text-align: center; white-space: nowrap; }
@@ -39,38 +50,61 @@
   .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px;
           background: var(--soft); color: var(--blue); margin: 2px; }
   .pill.batch { background: #ecfdf5; color: var(--green); }
+  .pill.cal { background: #f3f4f6; color: #374151; }
+  .pill.cal.borrow { background: #dbeafe; color: #1e40af; font-weight: 600; }
   .muted { color: var(--muted); font-size: 12px; }
   .error { background: #fef2f2; border: 1px solid #fca5a5; color: var(--red); padding: 10px 12px;
            border-radius: 8px; margin-top: 10px; white-space: pre-wrap; }
   .ok { color: var(--green); }
+  .msg-ok { background: #f0fdf4; border: 1px solid #86efac; color: var(--green); padding: 10px 12px;
+            border-radius: 8px; margin-top: 10px; white-space: pre-wrap; }
+  .msg-warn { background: var(--amber-bg); border: 1px solid var(--amber-line); color: var(--amber-text);
+              padding: 10px 12px; border-radius: 8px; margin-top: 10px; white-space: pre-wrap; }
   details { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: #fafafa; }
   details + details { margin-top: 8px; }
   summary { cursor: pointer; font-weight: 600; }
-  .kv { display: grid; grid-template-columns: 160px 1fr; gap: 4px 12px; margin-top: 8px; font-size: 12.5px; }
+  .kv { display: grid; grid-template-columns: 170px 1fr; gap: 4px 12px; margin-top: 8px; font-size: 12.5px; }
   .kv .k { color: var(--muted); }
   .table-wrap { max-height: 520px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
   .badge-flat { color: var(--muted); } .badge-hold { color: var(--green); font-weight: 600; }
   .rule-carry { color: #b45309; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+  .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .badge.open { background: #dcfce7; color: var(--green); }
+  .badge.ended { background: #f3f4f6; color: var(--muted); }
+  .badge.pending { background: var(--amber-bg); color: var(--amber-text); border: 1px solid var(--amber-line); }
+  .badge.settled { background: #dcfce7; color: var(--green); }
+  .receipt-card { background: #fff; }
+  .receipt-card.hl { box-shadow: 0 0 0 2px #60a5fa; }
+  .trace { background: #f8fafc; border: 1px dashed var(--line); border-radius: 8px; padding: 8px 12px;
+           margin-top: 8px; font-size: 12.5px; line-height: 1.9; }
+  .money { font-weight: 700; color: var(--blue); }
+  .zero { color: var(--amber-text); font-weight: 700; }
+  .ended-banner { background: #f3f4f6; border: 1px solid var(--line); color: #374151;
+                  padding: 10px 12px; border-radius: 8px; margin-bottom: 12px; font-size: 13px; }
+  @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } .kv { grid-template-columns: 120px 1fr; } }
 </style>
 </head>
 <body>
 <header>
-  <h1>离线均线回放 · 16:30 截时价 vs 最终修订价</h1>
-  <p>收盘 &gt; 前 N 个交易日均价则持有（1），否则空仓（0）；缺价沿用上日仓位，初始空仓。所有时间同一时区。</p>
+  <h1>离线均线回放 · 借券分批结费演练</h1>
+  <p>同一套已导入报价：均线回放按 16:30 截时价判断仓位；借券演练按固定日历逐批还券、累计向上取整结费。所有时间同一时区，页面无外部依赖。</p>
+  <nav class="tabs">
+    <button class="tab-btn active" data-tab="replay">均线回放</button>
+    <button class="tab-btn" data-tab="loan">借券分批结费</button>
+  </nav>
 </header>
 <main>
   <section class="card">
-    <h2>1. 数据导入</h2>
+    <h2>1. 数据导入（两个工作台共用）</h2>
     <div class="row">
       <button class="primary" id="btn-sample">载入内置合成样例</button>
       <input type="file" id="file-input" accept=".csv,text/csv" multiple>
       <button id="btn-upload">导入所选 CSV（可多选分批）</button>
-      <button class="danger" id="btn-reset">清空全部数据</button>
+      <button class="danger" id="btn-reset">清空全部行情（结束借券演练）</button>
       <span class="muted" id="data-meta"></span>
     </div>
-    <p class="muted">CSV 表头：<code>trade_date,publish_time,price</code>；价格为整数，发布时间需带同一时区偏移，如 <code>2026-01-05T16:00:00+08:00</code>。</p>
+    <p class="muted">CSV 表头：<code>trade_date,publish_time,price</code>；价格为非负整数（借券计费中单位为<strong>分</strong>），发布时间需带同一时区偏移，如 <code>2026-01-05T16:00:00+08:00</code>。借券日历只能选已导入的交易日；结费每日取截至当日 16:30（含）最后报价。</p>
     <div id="import-msg"></div>
     <div style="margin-top:10px" class="table-wrap">
       <table id="batch-table"><thead><tr>
@@ -79,32 +113,77 @@
     </div>
   </section>
 
-  <section class="card">
-    <h2>2. 发起回放</h2>
-    <div class="row">
-      <label>N = <input type="number" id="n-input" value="3" min="1" step="1"></label>
-      <button class="primary" id="btn-replay">发起回放</button>
-      <button id="btn-last">查看上次结果</button>
-      <span class="muted" id="replay-meta"></span>
-    </div>
-    <div id="replay-msg"></div>
-  </section>
+  <!-- ============================ 均线回放 ============================ -->
+  <div id="tab-replay">
+    <section class="card">
+      <h2>2. 发起均线回放</h2>
+      <div class="row">
+        <label>N = <input type="number" id="n-input" value="3" min="1" step="1"></label>
+        <button class="primary" id="btn-replay">发起回放</button>
+        <button id="btn-last">查看上次结果</button>
+        <span class="muted" id="replay-meta"></span>
+      </div>
+      <div id="replay-msg"></div>
+    </section>
 
-  <section class="card" id="result-card" hidden>
-    <h2>3. 回放结果</h2>
-    <div id="result-batches" class="muted" style="margin-bottom:10px"></div>
-    <div id="divergence"></div>
-    <div style="margin-top:14px" class="table-wrap">
-      <table id="day-table"><thead><tr>
-        <th rowspan="2">交易日</th>
-        <th colspan="4">截时侧（截至当日 16:30 已发布最新价）</th>
-        <th colspan="4">修订侧（最终修订价）</th>
-      </tr><tr>
-        <th>仓位</th><th>采用价 / 发布时间</th><th>前N均价</th><th>判定</th>
-        <th>仓位</th><th>采用价 / 发布时间</th><th>前N均价</th><th>判定</th>
-      </tr></thead><tbody></tbody></table>
-    </div>
-  </section>
+    <section class="card" id="result-card" hidden>
+      <h2>3. 回放结果</h2>
+      <div id="result-batches" class="muted" style="margin-bottom:10px"></div>
+      <div id="divergence"></div>
+      <div style="margin-top:14px" class="table-wrap">
+        <table id="day-table"><thead><tr>
+          <th rowspan="2">交易日</th>
+          <th colspan="4">截时侧（截至当日 16:30 已发布最新价）</th>
+          <th colspan="4">修订侧（最终修订价）</th>
+        </tr><tr>
+          <th>仓位</th><th>采用价 / 发布时间</th><th>前N均价</th><th>判定</th>
+          <th>仓位</th><th>采用价 / 发布时间</th><th>前N均价</th><th>判定</th>
+        </tr></thead><tbody></tbody></table>
+      </div>
+    </section>
+  </div>
+
+  <!-- ============================ 借券结费 ============================ -->
+  <div id="tab-loan" hidden>
+    <section class="card">
+      <h2>借券演练 A · 选固定日历并开一笔模拟借券</h2>
+      <div class="row">
+        <label>日历起 <select id="loan-start"></select></label>
+        <label>日历止 <select id="loan-end"></select></label>
+        <label>首日借入（股）<input type="number" id="loan-shares" value="1000" min="1" step="1"></label>
+        <label>日费率（万分之一）<input type="number" id="loan-rate" value="10" min="0" step="1"></label>
+        <button class="primary" id="btn-open-loan">开一笔模拟借券</button>
+        <span class="muted" id="loan-open-meta"></span>
+      </div>
+      <p class="muted">日历为已导入交易日中连续的一段，首日即借入日；日费率填非负整数 <code>r</code>，真实日费率 = r / 10000。例：填 10 表示每日 0.1%。</p>
+      <div id="loan-open-msg"></div>
+      <div id="loan-overview" style="margin-top:12px"></div>
+    </section>
+
+    <section class="card">
+      <h2>借券演练 B · 逐批登记还券（缺价也可还）</h2>
+      <div class="row">
+        <label>还券日 <select id="ret-date"></select></label>
+        <label>本批股数 <input type="number" id="ret-shares" value="100" min="1" step="1"></label>
+        <button class="primary" id="btn-add-batch">登记还券批次</button>
+        <button id="btn-refresh-loan">刷新余券/回执</button>
+        <button class="primary" id="btn-settle-all">全部待结批次并发结费</button>
+      </div>
+      <div id="loan-msg"></div>
+      <div style="margin-top:12px" class="table-wrap">
+        <table id="loan-batch-table"><thead><tr>
+          <th>批次</th><th>还券日</th><th>股数</th><th>计息交易日数<br><span class="muted">借券日≤d&lt;还券日</span></th>
+          <th>状态</th><th>缺 16:30 价的日子</th><th>本批实收</th><th>操作</th>
+        </tr></thead><tbody></tbody></table>
+      </div>
+      <p class="muted" style="margin-top:8px">结费按批进行：发起结费时若区间内有缺价，列出缺日并保留“待结”；补录行情后可重办。多批可同时点击结费，服务端加锁串行入账，同批重办返回原回执。</p>
+    </section>
+
+    <section class="card">
+      <h2>借券演练 C · 结费回执（收费与回执一并生效）</h2>
+      <div id="receipts"><p class="muted">尚无回执。批次结费成功后，这里会列出实收额、累计向上取整过程、逐日用价与发布时间。</p></div>
+    </section>
+  </div>
 </main>
 
 <script>
@@ -125,9 +204,22 @@ async function api(path, options) {
 
 function showMsg(el, text, ok) {
   if (!text) { el.innerHTML = ""; return; }
-  el.innerHTML = `<div class="${ok ? "ok" : "error"}">${esc(text)}</div>`;
+  const cls = ok === true ? "msg-ok" : (ok === "warn" ? "msg-warn" : "error");
+  el.innerHTML = `<div class="${cls}">${esc(text)}</div>`;
 }
 
+/* ---------------- tab switching ---------------- */
+document.querySelectorAll(".tab-btn").forEach((btn) => {
+  btn.onclick = () => {
+    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+    const tab = btn.dataset.tab;
+    $("tab-replay").hidden = tab !== "replay";
+    $("tab-loan").hidden = tab !== "loan";
+    if (tab === "loan") { initLoanPanel(); }
+  };
+});
+
+/* ============================ 均线回放（原有） ============================ */
 async function refreshBatches() {
   const batches = await api("/api/batches");
   const tbody = $("batch-table").querySelector("tbody");
@@ -148,8 +240,10 @@ async function refreshBatches() {
 $("btn-sample").onclick = async () => {
   try {
     await api("/api/sample", { method: "POST" });
-    showMsg($("import-msg"), "内置样例已载入（含 2 个批次：准时报价 + 迟到修订）", true);
+    showMsg($("import-msg"), "内置样例已载入（含 2 个批次：准时报价 + 迟到修订；其中 2026-01-12 无 16:30 截时价，可用于借券缺价演练）", true);
     await refreshBatches();
+    await loadCalendarOptions();
+    await refreshLoan();
   } catch (e) { showMsg($("import-msg"), e.message, false); }
 };
 
@@ -167,12 +261,18 @@ $("btn-upload").onclick = async () => {
   }
   showMsg($("import-msg"), results.join("\n"), results.every((r) => r.startsWith("✓")));
   await refreshBatches();
+  await loadCalendarOptions();
+  await refreshLoan();
 };
 
 $("btn-reset").onclick = async () => {
-  await api("/api/state", { method: "DELETE" });
-  showMsg($("import-msg"), "已清空全部批次与报价（上次回放结果保留在服务端内存中）", true);
+  const r = await api("/api/state", { method: "DELETE" });
+  showMsg($("import-msg"),
+    "已清空全部批次与报价；" + (r.loan_ended ? `借券演练 #${r.loan_ended} 已结束（回执仍可在本页查看）。` : "上次均线回放结果保留在服务端内存中。"),
+    true);
   await refreshBatches();
+  await loadCalendarOptions();
+  await refreshLoan();
 };
 
 function posCell(p) {
@@ -266,7 +366,284 @@ $("btn-last").onclick = async () => {
   } catch (e) { showMsg($("replay-msg"), e.message, false); }
 };
 
+/* ============================ 借券结费演练 ============================ */
+let calendarDays = [];
+let currentLoan = null;
+let loanInitDone = false;
+
+function centsYuan(c) { return (Number(c) / 100).toFixed(2); }
+
+async function loadCalendarOptions() {
+  try {
+    const cal = await api("/api/calendar");
+    calendarDays = cal.trading_days || [];
+    const fill = (sel, val) => {
+      const prev = sel.value;
+      sel.innerHTML = calendarDays.map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join("");
+      if (val && calendarDays.includes(val)) sel.value = val;
+      else if (calendarDays.length) sel.value = (sel === $("loan-start")) ? calendarDays[0] : calendarDays[calendarDays.length - 1];
+      else sel.innerHTML = `<option value="">（无已导入交易日）</option>`;
+    };
+    fill($("loan-start"), $("loan-start").value);
+    fill($("loan-end"), $("loan-end").value);
+    $("loan-open-meta").textContent = calendarDays.length
+      ? `已导入 ${calendarDays.length} 个交易日：${calendarDays[0]} ~ ${calendarDays[calendarDays.length - 1]}${cal.symbol ? "（标的 " + cal.symbol + "）" : ""}`
+      : "请先在上方导入 CSV 或载入内置样例";
+  } catch (e) { $("loan-open-meta").textContent = "日历加载失败：" + e.message; }
+}
+
+function fillReturnDates(loan) {
+  const sel = $("ret-date");
+  const days = loan ? loan.calendar : calendarDays;
+  const prev = sel.value;
+  sel.innerHTML = days.map((d) => `<option value="${esc(d)}">${esc(d)}${loan && d === loan.borrow_date ? "（借入首日）" : ""}</option>`).join("");
+  if (days.includes(prev)) sel.value = prev;
+  else if (days.length) sel.value = days[days.length - 1];
+}
+
+/* Remember which receipt cards the user opened/collapsed across re-renders. */
+const receiptOpenPref = new Map();
+$("receipts").addEventListener("toggle", (e) => {
+  const d = e.target && e.target.closest ? e.target.closest("details.receipt-card") : null;
+  if (d) receiptOpenPref.set(d.id.slice("receipt-".length), d.open);
+}, true);
+
+async function initLoanPanel() {
+  await loadCalendarOptions();
+  await refreshLoan(true);
+  if (!loanInitDone) {
+    loanInitDone = true;
+    setInterval(() => {
+      if (!$("tab-loan").hidden) refreshLoan(true).catch(() => {});
+    }, 5000);
+  }
+}
+
+async function refreshLoan(silent) {
+  try {
+    const loan = await api("/api/loans/current");
+    currentLoan = loan;
+    renderLoan(loan);
+    if (loan) fillReturnDates(loan);
+  } catch (e) {
+    currentLoan = null;
+    renderLoan(null);
+    if (!silent) showMsg($("loan-msg"), e.message, false);
+  }
+}
+
+function renderLoan(loan) {
+  const ov = $("loan-overview");
+  if (!loan) {
+    ov.innerHTML = `<p class="muted">尚未开券：选择日历起止段、填入股数与日费率后点击“开一笔模拟借券”。</p>`;
+    $("loan-batch-table").querySelector("tbody").innerHTML =
+      `<tr><td colspan="8" class="muted">暂无还券批次</td></tr>`;
+    $("receipts").innerHTML = `<p class="muted">尚无回执。批次结费成功后，这里会列出实收额、累计向上取整过程、逐日用价与发布时间。</p>`;
+    return;
+  }
+  const ended = loan.status !== "open";
+  const calPills = loan.calendar.map((d) =>
+    `<span class="pill cal${d === loan.borrow_date ? " borrow" : ""}">${esc(d)}${d === loan.borrow_date ? " 借入" : ""}</span>`).join("");
+  ov.innerHTML = `
+    ${ended ? `<div class="ended-banner">演练 #${loan.id} 已结束：${esc(loan.ended_reason || "行情已清空")}。
+      登记还券与结费已停用，历史回执保留可查；重新导入行情后可另开一笔新演练。</div>` : ""}
+    <div class="kv">
+      <div class="k">演练状态</div><div><span class="badge ${loan.status}">${loan.status === "open" ? "进行中" : "已结束"}</span>
+        <span class="muted">编号 #${loan.id} · 开券于 ${esc(loan.opened_at)}</span></div>
+      <div class="k">标的 / 时区</div><div>${esc(loan.symbol ?? "—")} / ${esc(loan.timezone ?? "—")}</div>
+      <div class="k">固定日历（${loan.calendar.length} 个交易日）</div><div>${calPills}</div>
+      <div class="k">借入条件</div><div>首日 <strong>${esc(loan.borrow_date)}</strong> 借入
+        <strong>${loan.borrow_shares}</strong> 股；日费率 <strong>${loan.daily_rate}</strong> / 10000
+        （即 ${(loan.daily_rate / 10000 * 100).toFixed(4)}%/日）</div>
+      <div class="k">还券 / 余券</div><div>已登记还券 <strong>${loan.returned_shares}</strong> 股（${loan.batch_count} 批），
+        剩余 <strong class="${loan.remaining_shares === 0 ? "zero" : ""}">${loan.remaining_shares}</strong> 股</div>
+      <div class="k">累计已收借券费</div><div><span class="money">${loan.collected_cents} 分（¥${loan.collected_yuan}）</span>
+        <span class="muted"> · ${loan.settled_count}/${loan.batch_count} 批已结</span></div>
+    </div>`;
+
+  const tbody = $("loan-batch-table").querySelector("tbody");
+  if (!loan.batches.length) {
+    tbody.innerHTML = `<tr><td colspan="8" class="muted">暂无还券批次</td></tr>`;
+  } else {
+    tbody.innerHTML = "";
+    for (const b of loan.batches) {
+      const windowDays = loan.calendar.indexOf(b.return_date); // [0, idx)
+      const statusCell = b.status === "settled"
+        ? `<span class="badge settled">已结</span><br><span class="muted">${esc(b.receipt_no)}</span>`
+        : `<span class="badge pending">待结</span>`;
+      const missingCell = b.missing_days.length
+        ? b.missing_days.map((d) => `<span class="pill" style="background:var(--amber-bg);color:var(--amber-text);border:1px solid var(--amber-line)">${esc(d)}</span>`).join("")
+        : `<span class="muted">无</span>`;
+      const chargeCell = b.charged_cents === null
+        ? `<span class="muted">—</span>`
+        : `<span class="money">${b.charged_cents} 分</span><br><span class="muted">¥${centsYuan(b.charged_cents)}</span>`;
+      const actions = ended
+        ? (b.status === "settled"
+            ? `<button class="small" onclick="openReceiptById(${loan.id},${b.id})">查看回执</button>`
+            : `<span class="muted">演练已结束</span>`)
+        : `<button class="small primary" onclick="settleOne(${b.id})">${b.status === "settled" ? "重办取回执" : "结费"}</button>
+           ${b.status === "settled" ? `<button class="small" onclick="openReceiptById(${loan.id},${b.id})">回执</button>` : ""}`;
+      tbody.insertAdjacentHTML("beforeend", `<tr>
+        <td><span class="pill batch">#${b.id}</span></td>
+        <td>${esc(b.return_date)}</td>
+        <td><strong>${b.shares}</strong></td>
+        <td>${windowDays}</td>
+        <td>${statusCell}</td>
+        <td class="left">${missingCell}</td>
+        <td>${chargeCell}</td>
+        <td>${actions}</td>
+      </tr>`);
+    }
+  }
+  renderReceipts(loan);
+}
+
+function renderReceipts(loan) {
+  const box = $("receipts");
+  if (!loan.receipts.length) {
+    box.innerHTML = `<p class="muted">尚无回执。批次结费成功后，这里会列出实收额、累计向上取整过程、逐日用价与发布时间。</p>`;
+    return;
+  }
+  box.innerHTML = loan.receipts.map((r) => {
+    const rows = r.lines.map((l) => `<tr>
+        <td>${esc(l.trade_date)}</td><td><strong>${l.price}</strong> 分</td>
+        <td class="left">${esc(l.publish_time)}</td>
+        <td>批次 #${l.source_batch_id} / 记录 #${l.source_seq}</td></tr>`).join("");
+    const pref = receiptOpenPref.get(String(r.batch_id));
+    const isOpen = pref !== undefined ? pref : r.charged_cents !== 0;
+    return `<details class="receipt-card" id="receipt-${r.batch_id}" ${isOpen ? "open" : ""}>
+      <summary>回执 ${esc(r.receipt_no)} · 批次 #${r.batch_id}（还券日 ${esc(r.return_date)}，${r.shares} 股，日费率 ${r.daily_rate}/10000）
+        · 本次实收 <span class="${r.charged_cents === 0 ? "zero" : "money"}">${r.charged_cents} 分（¥${r.charged_yuan}）</span>${r.charged_cents === 0 ? "（零收费）" : ""}</summary>
+      <div class="trace">
+        计息区间：<strong>${esc(r.borrow_date)}</strong> 至 <strong>${esc(r.return_date)}</strong> 前各交易日，
+        共 ${r.line_count} 日（${r.window_dates.map(esc).join("、") || "无（当日还券）"}）<br>
+        本批精确费用 = ${r.shares} 股 × ${r.daily_rate}/10000 × 收盘价合计 ${r.price_sum_cents} 分
+        = <strong>${r.batch_exact_cents} 分</strong>（分子 ${r.batch_numerator} / ${r.denominator}）<br>
+        本批＋此前已结批次精确合计 = <strong>${r.cum_exact_cents} 分</strong>（${r.cum_numerator}/${r.denominator}）
+        → 向上取整到分 = <strong>${r.cum_rounded_cents} 分</strong>（¥${r.cum_rounded_yuan}）<br>
+        减已收金额 ${r.already_collected_cents} 分 → <strong>本次收费 ${r.charged_cents} 分</strong>。
+        回执出具时间（UTC）：${esc(r.issued_at)}；后补行情不改变本回执。
+      </div>
+      <div class="table-wrap" style="max-height:300px;margin-top:8px">
+        <table><thead><tr><th>交易日</th><th>采用收盘价</th><th>报价发布时间（该日 16:30 截时）</th><th>来源</th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="4" class="muted">计息区间为空（借入当日即还券），无逐日费用</td></tr>`}</tbody></table>
+      </div>
+    </details>`;
+  }).join("");
+}
+
+function openReceiptById(loanId, batchId) {
+  receiptOpenPref.set(String(batchId), true);
+  const el = $("receipt-" + batchId);
+  if (el) { el.open = true; el.classList.add("hl"); el.scrollIntoView({ behavior: "smooth", block: "center" });
+    setTimeout(() => el.classList.remove("hl"), 1600); }
+}
+window.openReceiptById = openReceiptById;
+
+$("btn-open-loan").onclick = async () => {
+  const start = $("loan-start").value;
+  const end = $("loan-end").value;
+  const shares = Number($("loan-shares").value);
+  const rate = Number($("loan-rate").value);
+  if (!start || !end) { showMsg($("loan-open-msg"), "请先导入行情并选择日历起止日", false); return; }
+  if (!Number.isInteger(shares) || shares <= 0) { showMsg($("loan-open-msg"), "借入股数必须为正整数", false); return; }
+  if (!Number.isInteger(rate) || rate < 0) { showMsg($("loan-open-msg"), "日费率必须为非负整数（万分之一单位）", false); return; }
+  try {
+    const loan = await api("/api/loans", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ calendar_start: start, calendar_end: end, borrow_shares: shares, daily_rate: rate }),
+    });
+    showMsg($("loan-open-msg"),
+      `借券演练 #${loan.id} 已开：固定日历 ${loan.calendar.length} 个交易日（${loan.calendar[0]} ~ ${loan.calendar[-1]}），首日借入 ${loan.borrow_shares} 股。`, true);
+    currentLoan = loan;
+    renderLoan(loan);
+    fillReturnDates(loan);
+  } catch (e) { showMsg($("loan-open-msg"), e.message, false); }
+};
+
+$("btn-add-batch").onclick = async () => {
+  if (!currentLoan) { showMsg($("loan-msg"), "请先开一笔模拟借券", "warn"); return; }
+  const returnDate = $("ret-date").value;
+  const shares = Number($("ret-shares").value);
+  if (!returnDate) { showMsg($("loan-msg"), "请选择还券日", false); return; }
+  if (!Number.isInteger(shares) || shares <= 0) { showMsg($("loan-msg"), "还券股数必须为正整数", false); return; }
+  try {
+    const loan = await api(`/api/loans/${currentLoan.id}/batches`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ return_date: returnDate, shares }),
+    });
+    showMsg($("loan-msg"),
+      `已登记批次 #${loan.batches[loan.batches.length - 1].id}：${returnDate} 还券 ${shares} 股；` +
+      `累计还券 ${loan.returned_shares}/${loan.borrow_shares}，余券 ${loan.remaining_shares} 股。`, true);
+    currentLoan = loan;
+    renderLoan(loan);
+  } catch (e) { showMsg($("loan-msg"), e.message, false); await refreshLoan(true); }
+};
+
+async function settleOne(batchId) {
+  if (!currentLoan) return;
+  try {
+    const r = await api(`/api/loans/${currentLoan.id}/batches/${batchId}/settle`, { method: "POST" });
+    if (r.status === "pending") {
+      showMsg($("loan-msg"),
+        `批次 #${batchId} 暂不能结费：区间内缺 16:30 截时报价的日子为 ${r.missing_days.join("，")}。` +
+        `批次保留待结，请在上方导入补录行情 CSV 后再点“结费”。`, "warn");
+    } else {
+      const rc = r.receipt;
+      showMsg($("loan-msg"),
+        (r.replayed ? `批次 #${batchId} 重办，返回原回执 ${rc.receipt_no}：` : `批次 #${batchId} 结费入账，回执 ${rc.receipt_no}：`) +
+        `本次实收 ${rc.charged_cents} 分（¥${rc.charged_yuan}）；累计取整 ${rc.cum_rounded_cents} 分 − 已收 ${rc.already_collected_cents} 分。`,
+        true);
+      await refreshLoan(true);
+      openReceiptById(currentLoan.id, batchId);
+    }
+    await refreshLoan(true);
+  } catch (e) { showMsg($("loan-msg"), "结费失败：" + e.message, false); await refreshLoan(true); }
+}
+window.settleOne = settleOne;
+
+$("btn-refresh-loan").onclick = () => refreshLoan().then(() => showMsg($("loan-msg"), "已刷新余券、缺日与回执", true));
+
+$("btn-settle-all").onclick = async () => {
+  if (!currentLoan) { showMsg($("loan-msg"), "请先开一笔模拟借券", "warn"); return; }
+  const loan = currentLoan;
+  const pending = loan.batches.filter((b) => b.status === "pending");
+  if (!pending.length) {
+    showMsg($("loan-msg"), "所有批次均已结费；可点批次行的“重办取回执”核对原回执。", "warn");
+    return;
+  }
+  showMsg($("loan-msg"), `已向服务端并发提交 ${pending.length} 个批次的结费请求（同时仍可补录行情/登记还券）…`, "warn");
+  // Fire every settlement request at once — the server lock serialises accounting.
+  const outcomes = await Promise.allSettled(
+    pending.map((b) => api(`/api/loans/${loan.id}/batches/${b.id}/settle`, { method: "POST" }))
+  );
+  const lines = [];
+  let settledN = 0, pendingN = 0, chargeSum = 0;
+  outcomes.forEach((o, i) => {
+    const bid = pending[i].id;
+    if (o.status === "rejected") { lines.push(`✗ 批次 #${bid}：${o.reason.message}`); return; }
+    const r = o.value;
+    if (r.status === "pending") {
+      pendingN++;
+      lines.push(`◌ 批次 #${bid} 待结，缺日：${r.missing_days.join("，")}`);
+    } else {
+      settledN++;
+      chargeSum += r.receipt.charged_cents;
+      lines.push(`✓ 批次 #${bid}${r.replayed ? "（原回执）" : ""}：实收 ${r.receipt.charged_cents} 分（¥${r.receipt.charged_yuan}）`);
+    }
+  });
+  await refreshLoan(true);
+  showMsg($("loan-msg"),
+    `并发结费完成：成功入账 ${settledN} 批，仍待结 ${pendingN} 批；本轮请求涉及本次收费合计 ${chargeSum} 分。\n` + lines.join("\n"),
+    pendingN ? "warn" : true);
+};
+
+/* ---------------- initial load ---------------- */
 refreshBatches().catch((e) => showMsg($("import-msg"), e.message, false));
+loadCalendarOptions().catch(() => {});
+refreshLoan(true).catch(() => {});
 </script>
 </body>
 </html>
